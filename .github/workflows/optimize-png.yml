@@ -18,12 +18,14 @@ jobs:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Install oxipng
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq oxipng
+        run: |
+          cargo install oxipng --locked
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Pick files
         id: pick
