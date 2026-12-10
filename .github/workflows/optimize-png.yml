@@ -1,0 +1,59 @@
+name: Optimize PNG
+
+on:
+  push:
+    branches: [main]
+    paths: ["achivki/**/*.png"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: optimize-png
+  cancel-in-progress: false
+
+jobs:
+  optimize:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install oxipng
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq oxipng
+
+      - name: Pick files
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            find achivki -type f -iname '*.png' > files.txt
+          else
+            B="${{ github.event.before }}"
+            if [ -z "$B" ] || [ "$B" = "0000000000000000000000000000000000000000" ]; then
+              find achivki -type f -iname '*.png' > files.txt
+            else
+              git diff --name-only --diff-filter=AM "$B" "${{ github.sha }}" -- 'achivki/*.png' 'achivki/**/*.png' > files.txt
+            fi
+          fi
+          echo "count=$(wc -l < files.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Optimize (lossless)
+        if: steps.pick.outputs.count != '0'
+        run: |
+          before=$(xargs -d '\n' -a files.txt du -cb 2>/dev/null | tail -1 | cut -f1)
+          xargs -d '\n' -a files.txt -n 20 -P 2 oxipng -o max --strip safe --quiet
+          after=$(xargs -d '\n' -a files.txt du -cb 2>/dev/null | tail -1 | cut -f1)
+          echo "Before: $before bytes, after: $after bytes"
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A achivki
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "optimize png (lossless) [skip ci]"
+          git pull --rebase origin main
+          git push
